@@ -82,7 +82,7 @@ public class StashTrackerPlugin extends Plugin
 
 	/** Needed item id -> tier colour for its marker. Membership doubles as the "highlight?" set. */
 	private volatile Map<Integer, Color> neededItemColors = Collections.emptyMap();
-	private final Map<StashUnit, WorldMapPoint> worldMapPoints = new EnumMap<>(StashUnit.class);
+	private final Map<StashUnit, StashWorldMapPoint> worldMapPoints = new EnumMap<>(StashUnit.class);
 	/** Set when a game event changes built state; a single refresh is run on the next game tick. */
 	private volatile boolean needsRefresh;
 	/** Per-tier world map markers: solid disc = unfilled (to do), faded = filled (done). */
@@ -457,7 +457,7 @@ public class StashTrackerPlugin extends Plugin
 			final boolean isBuilt = builtUnits.contains(unit);
 			final boolean shouldShow = !(onlyUnfilled && isFilled);
 
-			WorldMapPoint point = worldMapPoints.get(unit);
+			StashWorldMapPoint point = worldMapPoints.get(unit);
 			if (!shouldShow)
 			{
 				if (point != null)
@@ -471,18 +471,15 @@ public class StashTrackerPlugin extends Plugin
 			final BufferedImage image = (isFilled ? filledMarkers : unfilledMarkers).get(unit.getTier());
 			if (point == null)
 			{
-				point = new WorldMapPoint(unit.getWorldPoints()[0], image);
-				point.setName(unit.getDisplayName());
-				point.setSnapToEdge(true);
-				point.setJumpOnClick(true);
-				point.setTooltip(mapTooltip(unit, isFilled, isBuilt));
+				point = new StashWorldMapPoint(unit, image);
+				point.setDetails(mapTooltip(unit, isFilled, isBuilt));
 				worldMapPointManager.add(point);
 				worldMapPoints.put(unit, point);
 			}
 			else
 			{
 				point.setImage(image);
-				point.setTooltip(mapTooltip(unit, isFilled, isBuilt));
+				point.setDetails(mapTooltip(unit, isFilled, isBuilt));
 			}
 		}
 	}
