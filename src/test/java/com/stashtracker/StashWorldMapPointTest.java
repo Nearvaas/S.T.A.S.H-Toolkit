@@ -33,4 +33,12 @@ public class StashWorldMapPointTest
 		assertFalse(point.isJumpOnClick());
 		assertEquals("Filled", point.getTooltip());
 	}
+
+	@Test
+	public void longItemListsAreSplitIntoLines()
+	{
+		assertEquals("Equip a pirate bandana, a dragonstone<br>necklace and a magic longbow.",
+			StashTrackerPlugin.wrap("Equip a pirate bandana, a dragonstone necklace and a magic longbow."));
+		assertEquals("Equip a whip.", StashTrackerPlugin.wrap("Equip a whip."));
+	}
 }

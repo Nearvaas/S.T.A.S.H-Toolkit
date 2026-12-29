@@ -52,6 +52,8 @@ public class StashTrackerPlugin extends Plugin
 	private static final long INTERACTION_WINDOW_MS = 5000L;
 	/** Fallback radius (tiles) for attributing a chat message to a STASH by player location. */
 	private static final int PROXIMITY_TILES = 5;
+	/** Longest line, in characters, of the item list in a world map tooltip. */
+	private static final int TOOLTIP_LINE_LENGTH = 40;
 
 	@Inject
 	private Client client;
@@ -497,8 +499,31 @@ public class StashTrackerPlugin extends Plugin
 	{
 		final String status = isFilled ? "Filled" : (isBuilt ? "Built, empty" : "Not built");
 		final StashRequirements.Requirement req = StashRequirements.get(unit);
-		final String items = req != null ? " | " + req.getDescription() : "";
-		return unit.getDisplayName() + " (" + unit.getTier().getDisplayName() + ") - " + status + items;
+		return unit.getDisplayName() + "<br>" + unit.getTier().getDisplayName() + " - " + status
+			+ (req != null ? "<br>" + wrap(req.getDescription()) : "");
+	}
+
+	/** Breaks text into short lines, since a long tooltip runs off the edge of the world map. */
+	static String wrap(String text)
+	{
+		final StringBuilder wrapped = new StringBuilder();
+		int length = 0;
+		for (String word : text.split(" "))
+		{
+			if (length > 0 && length + 1 + word.length() > TOOLTIP_LINE_LENGTH)
+			{
+				wrapped.append("<br>");
+				length = 0;
+			}
+			else if (length > 0)
+			{
+				wrapped.append(' ');
+				length++;
+			}
+			wrapped.append(word);
+			length += word.length();
+		}
+		return wrapped.toString();
 	}
 
 	/**
