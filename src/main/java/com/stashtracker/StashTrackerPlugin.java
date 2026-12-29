@@ -25,6 +25,8 @@ import net.runelite.api.events.GameObjectSpawned;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.events.MenuOptionClicked;
+import net.runelite.api.events.ScriptPostFired;
+import net.runelite.api.events.ScriptPreFired;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
@@ -83,8 +85,9 @@ public class StashTrackerPlugin extends Plugin
 	/** Needed item id -> tier colour for its marker. Membership doubles as the "highlight?" set. */
 	private volatile Map<Integer, Color> neededItemColors = Collections.emptyMap();
 	private final Map<StashUnit, WorldMapPoint> worldMapPoints = new EnumMap<>(StashUnit.class);
-	/** Set when a game event changes built state; a single refresh is run on the next game tick. */
-	private volatile boolean needsRefresh;
+	/** Set when built states may have changed; they are checked once on the next game tick. */
+	private volatile boolean needsBuiltCheck;
+	private StashGameState gameState;
 	/** Per-tier world map markers: solid disc = unfilled (to do), faded = filled (done). */
 	private final Map<StashTier, BufferedImage> unfilledMarkers = new EnumMap<>(StashTier.class);
 	private final Map<StashTier, BufferedImage> filledMarkers = new EnumMap<>(StashTier.class);
@@ -114,6 +117,7 @@ public class StashTrackerPlugin extends Plugin
 			filledMarkers.put(tier, createMarker(tier.getColor(), true));
 		}
 
+		gameState = new StashGameState(client);
 		panel = new StashTrackerPanel(this, config);
 
 		final BufferedImage icon = ImageUtil.loadImageResource(StashTrackerPlugin.class, "icon.png");
@@ -179,50 +183,98 @@ public class StashTrackerPlugin extends Plugin
 			built.addAll(loadSet("built"));
 			filled.addAll(loadSet("filled"));
 		}
+		needsBuiltCheck = true;
 		refresh();
 	}
 
 	/**
-	 * A built STASH unit only renders for the player who built it, so seeing its object spawn means
-	 * the local player has built it.
+	 * The object of a STASH unit also spawns when the unit isn't built, so it's only a hint that the
+	 * game should be asked again.
 	 */
 	@Subscribe
 	public void onGameObjectSpawned(GameObjectSpawned event)
 	{
-		if (!config.autoDetect())
+		if (StashUnit.forObjectId(event.getGameObject().getId()) != null)
 		{
-			return;
-		}
-
-		final StashUnit unit = StashUnit.forObjectId(event.getGameObject().getId());
-		if (unit == null)
-		{
-			return;
-		}
-
-		boolean changed;
-		synchronized (lock)
-		{
-			changed = built.add(unit);
-		}
-		if (changed)
-		{
-			// Defer the (relatively heavy) save + refresh off the object-spawn hot path. A single
-			// teleport spawns a whole scene of objects at once; coalescing to one refresh per tick
-			// avoids repeatedly rebuilding derived state during that burst.
-			needsRefresh = true;
+			// A single teleport spawns a whole scene of objects at once, so check once per tick.
+			needsBuiltCheck = true;
 		}
 	}
 
 	@Subscribe
 	public void onGameTick(GameTick tick)
 	{
-		if (needsRefresh)
+		if (needsBuiltCheck && config.autoDetect())
 		{
-			needsRefresh = false;
-			saveSet("built", built);
-			refresh();
+			needsBuiltCheck = false;
+			final Set<StashUnit> nowBuilt = gameState.readBuilt();
+			synchronized (lock)
+			{
+				nowBuilt.addAll(filled); // a filled unit is necessarily built
+			}
+			replaceState(nowBuilt, null);
 		}
+	}
+
+	@Subscribe
+	public void onScriptPreFired(ScriptPreFired event)
+	{
+		gameState.onScriptPreFired(event);
+	}
+
+	/** Opening a STASH chart is the only time the game tells the client which units are filled. */
+	@Subscribe
+	public void onScriptPostFired(ScriptPostFired event)
+	{
+		if (gameState.isChartScript(event.getScriptId()) && config.autoDetect())
+		{
+			// scripts can't be run from within a script event
+			clientThread.invokeLater(this::readChart);
+		}
+	}
+
+	private void readChart()
+	{
+		if (!gameState.isChartReadable())
+		{
+			return;
+		}
+
+		final Set<StashUnit> nowFilled = gameState.readFilled();
+		synchronized (lock)
+		{
+			// The game never ticks this unit on the chart, so keep what is known about it.
+			if (filled.contains(StashUnit.BRITTLE_ISLE))
+			{
+				nowFilled.add(StashUnit.BRITTLE_ISLE);
+			}
+		}
+		final Set<StashUnit> nowBuilt = gameState.readBuilt();
+		nowBuilt.addAll(nowFilled);
+		log.debug("STASH chart read: {} built, {} filled", nowBuilt.size(), nowFilled.size());
+		replaceState(nowBuilt, nowFilled);
+	}
+
+	/** Stores new states if they differ; a null filled set leaves the filled states alone. */
+	private void replaceState(Set<StashUnit> nowBuilt, Set<StashUnit> nowFilled)
+	{
+		synchronized (lock)
+		{
+			if (built.equals(nowBuilt) && (nowFilled == null || filled.equals(nowFilled)))
+			{
+				return;
+			}
+			built.clear();
+			built.addAll(nowBuilt);
+			if (nowFilled != null)
+			{
+				filled.clear();
+				filled.addAll(nowFilled);
+			}
+		}
+		saveSet("built", built);
+		saveSet("filled", filled);
+		refresh();
 	}
 
 	/** Remember which built STASH the player just interacted with, to attribute the next message. */

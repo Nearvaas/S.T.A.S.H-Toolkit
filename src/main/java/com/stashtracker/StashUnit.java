@@ -9,9 +9,8 @@ import net.runelite.api.gameval.ObjectID;
 /**
  * Every STASH unit in Old School RuneScape.
  *
- * <p>The object id is the <i>built</i> STASH object (the {@code HH_*} gameval constants). A built
- * STASH only renders in the scene for the player who built it, so spotting one of these object ids
- * is a reliable signal that the local player has built that unit.</p>
+ * <p>The object id is the {@code HH_*} gameval constant. The object is in the scene whether or not
+ * the unit is built; see {@link StashGameState} for the player's own state.</p>
  *
  * <p>The location data and object ids mirror RuneLite's own clue-scroll {@code STASHUnit} enum so
  * they stay accurate against the live game. A handful of units have two possible world points

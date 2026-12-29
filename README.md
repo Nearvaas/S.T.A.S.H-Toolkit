@@ -8,8 +8,9 @@ panel grouped by clue tier (Beginner → Master).
 
 - **All 119 STASH units** with their location and clue tier.
 - **Auto-detection** of state from your in-game actions — no manual upkeep:
-  - **Built** is detected when a built STASH unit renders in your scene (a built STASH only appears
-    for the player who built it).
+  - **Built** is read from the game when you log in and as you move around.
+  - **All filled units** are read when you open a STASH chart, on the noticeboard in Watson's house or
+    in your player-owned house. Open one once to import units you filled earlier.
   - **Filled / emptied** is detected from the deposit / withdraw chat message after you interact
     with a unit. The unit is identified by the object you clicked, falling back to your location.
 - **Per-account** progress, persisted via RuneLite config between sessions.
@@ -35,7 +36,9 @@ Requires a **JDK 11+**.
 
 ## Notes on detection
 
-The game does not expose a per-STASH "filled" flag, so fill state is inferred from chat messages.
+The game only tells the client which units are filled while a STASH chart is open. Between charts,
+fill state is inferred from chat messages. The chart never shows Brittle Isle as filled, so that unit
+relies on chat messages and manual toggling alone.
 The message matching is intentionally loose (deposit / withdraw / fill / empty / build / remove) so
 small wording changes don't break it. If you ever spot a unit that didn't update automatically, just
 click its row in the panel to correct it.
